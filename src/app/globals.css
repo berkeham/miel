@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@theme {
+  --color-bg: #101010; --color-bg2: #181818; --color-card: #202020; --color-panel: #252525; --color-line: #333130; --color-hover: #2d2c2a;
+  --color-gold: var(--gold, #D6AD62); --color-gold2: #E8C98E; --color-ink: #F5F1E9; --color-mute: #A5A19A;
+  --color-ok: #6FBF8B; --color-warn: #F0954A; --color-bad: #EE7466; --color-info: #6FA8E8;
+  --font-sans: "Barlow", system-ui, sans-serif; --font-num: "Barlow Semi Condensed", "Barlow", sans-serif;
+  --radius-sm: 5px; --radius-md: 8px; --radius-lg: 12px;
+}
+html { background: #101010; color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #101010; color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.4; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+button, a, label, select { touch-action: manipulation; } button { cursor: pointer; } button:disabled { cursor: not-allowed; }
+input, select, textarea { font: inherit; color: inherit; }
+@media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
+:focus-visible { outline: 2px solid var(--color-gold2); outline-offset: 2px; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: .005em; }
+.scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #45413b transparent; }
+.noscroll { scrollbar-width: none; } .noscroll::-webkit-scrollbar { display: none; }
+.field { width: 100%; min-height: 42px; padding: 8px 12px; border-radius: 8px; background: #161616; border: 1px solid #3a3835; }
+.field:focus { border-color: var(--color-gold); outline: none; } .field::placeholder { color: #8b867e; } select.field { padding-right: 28px; }
+input[type=checkbox] { accent-color: var(--color-gold); width: 18px; height: 18px; flex: none; }
+@keyframes in { from { opacity: 0; transform: translateY(10px); } } .pop { animation: in .18s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

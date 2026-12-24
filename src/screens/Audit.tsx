@@ -1,0 +1,16 @@
+'use client';
+import { useState } from 'react';
+import { q, sb } from '@/lib/supabase';
+import { can, getState } from '@/lib/store';
+import { addDays, dateTime } from '@/lib/format';
+import { Btn, DataTable, ErrorNote, Page, useQuery } from '@/ui/kit';
+import { actionName, describe } from '@/lib/labels';
+import { useRange } from '@/ui/Range';
+type L = { id: number; at: string; actor_name: string; action: string; label: string | null; old_value: unknown; new_value: unknown; note: string | null };
+const areas: Record<string, string> = { '': 'Bütün işlemler', order: 'Siparişler', item: 'Ürün iptal ve notları', payment: 'Ödemeler', register: 'Kasa', products: 'Ürün ve fiyat', employee: 'Personel ve yetki', expense: 'Giderler', stock: 'Stok', approval: 'PIN onayları', business_settings: 'Ayarlar' };
+export default function Audit() {
+  const [r, pick] = useRange(); const [a, setA] = useState(''); const [who, setWho] = useState(''); const [n, setN] = useState(200); const names = useQuery(() => (can('staff.view') ? q<{ full_name: string }[]>(sb.from('employees').select('full_name').order('full_name')) : Promise.resolve([])), []);
+  const { data, error, reload } = useQuery(() => { const h = getState().settings.day_start_hour; const z = (d: string) => `${d}T${String(h).padStart(2, '0')}:00:00+03:00`; let x = sb.from('audit_logs').select('*').gte('at', z(r.from)).lt('at', z(addDays(r.to, 1))).order('id', { ascending: false }).limit(n); if (a) x = x.like('action', `${a}%`); if (who) x = x.eq('actor_name', who); return q<L[]>(x); }, [r.from, r.to, a, who, n], ['order', 'finance', 'register', 'catalog', 'settings', 'staff', 'stock']);
+  return <Page title="İşlem Geçmişi" sub="Kim, ne zaman, ne yaptı. Bu kayıtlar değiştirilemez ve silinemez."><ErrorNote error={error} retry={reload} /><div className="mb-4">{pick}</div><DataTable rows={data} empty="Bu ölçütlere uyan işlem yok." file="İşlem geçmişi" limit={1000} search={(x) => `${x.actor_name} ${x.label} ${actionName(x.action)} ${x.note}`} tools={<><select aria-label="İşlem türü" className="field !w-auto" value={a} onChange={(e) => setA(e.target.value)}>{Object.entries(areas).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>{!!names.data?.length && <select aria-label="Personel" className="field !w-auto" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Herkes</option>{names.data.map((e) => <option key={e.full_name}>{e.full_name}</option>)}</select>}</>}
+    cols={[{ h: 'Zaman', get: (x) => <span className="whitespace-nowrap">{dateTime(x.at)}</span>, val: (x) => dateTime(x.at) }, { h: 'Kişi', get: (x) => x.actor_name, val: (x) => x.actor_name }, { h: 'İşlem', get: (x) => <>{actionName(x.action)}{x.label && <span className="block text-sm text-mute">{x.label}</span>}</>, val: (x) => `${actionName(x.action)} ${x.label ?? ''}` }, { h: 'Önceki', get: (x) => <span className="text-mute">{describe(x.old_value)}</span>, val: (x) => describe(x.old_value), hide: true }, { h: 'Yeni', get: (x) => describe(x.new_value), val: (x) => describe(x.new_value), hide: true }, { h: 'Açıklama', get: (x) => x.note, val: (x) => x.note ?? '', hide: true }]} />{data?.length === n && <Btn className="mt-3" onClick={() => setN(n + 400)}>Daha eskileri getir</Btn>}</Page>;
+}

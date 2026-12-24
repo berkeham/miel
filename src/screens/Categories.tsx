@@ -1,0 +1,14 @@
+'use client';
+import { q, sb, mutate } from '@/lib/supabase';
+import { loadCatalog, useStore } from '@/lib/store';
+import { num, slugify } from '@/lib/format';
+import { Btn, confirm, cx, form, Page, saved, Tag } from '@/ui/kit';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import type { Category } from '@/lib/types';
+export default function Categories() {
+  const cats = useStore((x) => x.categories), products = useStore((x) => x.products); const after = async () => { await loadCatalog(); saved(); }; const n = (c: Category) => products.filter((p) => (c.kind === 'new' ? p.is_new : c.kind === 'popular' ? p.is_popular : p.category_id === c.id)).length;
+  const edit = (c: Category | null) => form({ title: c ? c.name : 'Yeni kategori', submit: 'Kaydet', initial: { name: c?.name, active: c?.active ?? true }, fields: [{ key: 'name', label: 'Kategori adı', required: true, auto: true }, { key: 'active', label: 'Menüde göster', type: 'check' }], run: async (v) => { if (c) await mutate(sb.from('categories').update({ name: v.name, active: v.active }).eq('id', c.id)); else await q(sb.from('categories').insert({ name: v.name, slug: slugify(v.name), active: v.active, sort: Math.max(0, ...cats.map((x) => x.sort)) + 1 })); await after(); } });
+  const move = async (i: number, d: number) => { const l = [...cats]; const [x] = l.splice(i, 1); l.splice(i + d, 0, x); await Promise.all(l.map((c, k) => (c.sort === k + 1 ? null : mutate(sb.from('categories').update({ sort: k + 1 }).eq('id', c.id))))); await loadCatalog(); };
+  return <Page title="Kategoriler" sub="Sıralama, garson ve kasa ekranındaki sırayı belirler. “Yeni Ürünler” ve “Popüler” vitrindir; ürünleri kopyalamaz." actions={<Btn v="primary" onClick={() => { edit(null); }}>Yeni kategori</Btn>}>
+    <ul className="max-w-3xl overflow-hidden rounded-md bg-bg2">{cats.map((c, i) => <li key={c.id} className="flex min-h-14 items-center gap-2 border-b border-[#262524] px-3 last:border-0"><span className="flex"><Btn v="ghost" size="sm" title={`${c.name} yukarı`} className="!px-2" disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={17} /></Btn><Btn v="ghost" size="sm" title={`${c.name} aşağı`} className="!px-2" disabled={i === cats.length - 1} onClick={() => move(i, 1)}><ArrowDown size={17} /></Btn></span><span className={cx('min-w-0 flex-1 truncate font-medium', !c.active && 'text-mute')}>{c.name}</span>{c.kind !== 'normal' && <Tag c="gold">Vitrin</Tag>}{!c.active && <Tag>Gizli</Tag>}<span className="num w-16 text-right text-mute">{n(c)} ürün</span><Btn size="sm" v="ghost" onClick={() => { edit(c); }}>Düzenle</Btn>{c.kind === 'normal' && <Btn size="sm" v="ghost" disabled={n(c) > 0} title={n(c) ? 'Önce ürünleri taşıyın' : 'Sil'} onClick={async () => { await confirm('Kategoriyi sil', `${c.name} silinsin mi?`, 'Sil', async () => { await mutate(sb.from('categories').delete().eq('id', c.id)); await after(); }); }}>Sil</Btn>}</li>)}</ul></Page>;
+}
