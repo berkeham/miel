@@ -31,7 +31,7 @@ Program bir kez internete kurulur. Kasa ve telefonlar aynı adresi açar; cihazl
 
 ## 4. İlk açılış
 1. Adresi açın. Kurulum kodunu girip yönetici hesabınızı oluşturun. Bu ekran bir daha açılmaz.
-2. Sağ üstteki adınız > **Onay PIN'i belirle**. Personelin cihazında iptal, iade ve büyük indirimleri bu PIN ile onaylarsınız.
+2. Sağ üstteki adınız > **PIN belirle**. Personelin cihazında iptal, iade ve büyük indirimleri bu PIN ile onaylarsınız.
 3. **Personel > Yeni personel**: kullanıcı adı, şifre, rol. Kişinin kartında yetkileri tek tek açıp kapatabilirsiniz.
 4. **Ayarlar > Ödeme yöntemleri**: çalıştığınız yemek kartı markalarını ekleyin.
 5. **Stok**: gerçek miktarları "Sayım" ile girin, minimum miktarları yazın.
@@ -47,7 +47,15 @@ Program bir kez internete kurulur. Kasa ve telefonlar aynı adresi açar; cihazl
 1. Yazıcıyı Windows'ta varsayılan yazıcı yapın, kâğıt boyutunu 80 mm seçin.
 2. Yazdırma penceresinde kenar boşluğu "Yok", üstbilgi/altbilgi kapalı olsun.
 3. Pencere çıkmadan yazdırmak için Chrome kısayolunun hedefinin sonuna ` --kiosk-printing` ekleyin ve Chrome'u tamamen kapatıp o kısayolla açın.
-4. Hazırlama fişi otomatik çıksın isterseniz **Ayarlar > Yazıcı**.
+4. Her siparişte adisyon, ortak kasa yaptığınız bilgisayardan kendiliğinden çıkar. Kapatmak veya içeriğini değiştirmek için **Ayarlar > Yazıcı**.
+
+### Ortak kasa (birkaç kişi aynı bilgisayarı kullanıyorsa)
+1. **Personel** kartından herkese **PIN ver**.
+2. Kasa bilgisayarında yönetici hesabıyla **Ayarlar > Ortak kasa > Bu cihazı ortak kasa yap**.
+3. Artık üstteki **Hesap değiştir** ile isme dokunup PIN girilir. Ekran dokunulmazsa kendiliğinden kilitlenir; süresini aynı sayfadan seçin.
+
+### Gün sonu
+**Kasa ve Ödemeler** > Kasa kapanışı: Z raporu, kilitli kasaya konulan ve kasada duran nakdi yazın. Kapatınca WhatsApp metni hazır gelir. Aylık döküm ve Excel: **Kasa defteri** sekmesi. Kilitli kasada şu an duran parayı ilk gün aynı sekmeden **Para koy** ile girin.
 
 ## 6. Yedekleme ve geri yükleme
 Supabase Pro planı günlük yedek alır ve 7 gün saklar (Dashboard > Database > Backups). Ücretsiz planda otomatik yedek yoktur. Her iki durumda da haftada bir kendi yedeğinizi alın (Node.js ve Docker Desktop gerekir):

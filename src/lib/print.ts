@@ -26,15 +26,21 @@ ${[...pay].filter(([, v]) => v).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${tl(
 }
 export const printReceipt = (o: Order) => printHtml(`Hesap ${o.label} ${o.no}`, receiptHtml(o), thermal(getState().settings.receipt_width_mm));
 export function printTicket(o: Order, b: Batch, stationId?: string) {
-  const st = getState().stations; const items = b.items.filter((i) => i.status !== 'cancelled' && (!stationId || i.station_id === stationId)); if (!items.length) return;
-  const by = new Map<string, typeof items>(); items.forEach((i) => { const n = st.find((x) => x.id === i.station_id)?.name ?? 'Genel'; by.set(n, [...(by.get(n) ?? []), i]); });
-  printHtml(`Sipariş ${o.label}`, `<h1>${esc(o.label)}</h1><p class="c">${time(b.at)} · ${esc(b.by)}</p>${[...by].map(([n, l]) => `<hr><p class="b">${esc(n)}</p><table>${l.map((i) => `<tr><td class="k">${i.qty} x ${esc(i.name)}${i.options.length ? `<div class="opt">${esc(i.options.map((x) => x.name).join(', '))}</div>` : ''}${i.note ? `<div class="opt b">Not: ${esc(i.note)}</div>` : ''}</td><td></td></tr>`).join('')}</table>`).join('')}`, thermal(getState().settings.receipt_width_mm));
+  const items = b.items.filter((i) => i.status !== 'cancelled' && (!stationId || i.station_id === stationId)); if (!items.length) return;
+  printHtml(`Sipariş ${o.label}`, `<h1 style="font-size:26px">${esc(o.label)}</h1><p class="c">${time(b.at)} · ${esc(b.by)}</p><hr><table>${items.map((i) => `<tr><td class="k">${i.qty} x ${esc(i.name)}${i.options.length ? `<div class="opt">${esc(i.options.map((x) => x.name).join(', '))}</div>` : ''}${i.note ? `<div class="opt b">Not: ${esc(i.note)}</div>` : ''}</td><td></td></tr>`).join('')}</table><hr>`, thermal(getState().settings.receipt_width_mm));
 }
-const printed = new Set<string>();
-/** Yalnızca "bu cihaz sipariş fişi yazdırsın" işaretli cihazda çalışır. */
-export function autoPrintBatch(o: Order) {
-  if (!getState().settings.auto_print_kitchen || !localStorage.getItem('miel-printer')) return;
-  const b = o.batches.at(-1); if (!b || printed.has(b.id) || Date.now() - Date.parse(b.at) > 60000) return; printed.add(b.id); printTicket(o, b);
+/** Bu cihaz siparişleri yazdırır mı? Elle seçilmediyse ortak kasa yazdırır. */
+export const isPrinter = () => { const v = localStorage.getItem('miel-printer'); return v == null ? !!localStorage.getItem('miel-device') : v === '1'; };
+export const setPrinter = (on: boolean) => { localStorage.setItem('miel-printer', on ? '1' : '0'); localStorage.setItem('miel-printer-since', String(Date.now())); };
+let queue = Promise.resolve();
+/** Yeni gelen her sipariş bir kez yazdırılır. Bağlantı koptuysa son 15 dakikanın kaçan siparişleri de çıkar. */
+export function autoPrint(list: Order[]) {
+  const s = getState().settings; if (!s.auto_print_kitchen || !isPrinter()) return;
+  let since = Number(localStorage.getItem('miel-printer-since')); if (!since) { since = Date.now() - 20000; localStorage.setItem('miel-printer-since', String(since)); }
+  let done: string[] = []; try { done = JSON.parse(localStorage.getItem('miel-printed') || '[]'); } catch {}
+  const jobs = list.flatMap((o) => o.batches.filter((b) => !done.includes(b.id) && Date.parse(b.at) > Math.max(since, Date.now() - 15 * 60000) && b.items.some((i) => i.status !== 'cancelled')).map((b) => ({ o, b }))).sort((a, z) => a.b.at.localeCompare(z.b.at)); if (!jobs.length) return;
+  localStorage.setItem('miel-printed', JSON.stringify([...done, ...jobs.map((x) => x.b.id)].slice(-300)));
+  for (const { o, b } of jobs) queue = queue.then(async () => { if (s.auto_print_mode === 'full') printReceipt(o); else printTicket(o, b); await new Promise((r) => setTimeout(r, 1200)); });
 }
 export function printReport(title: string, sub: string, sections: { title: string; head: string[]; rows: (string | number)[][] }[]) {
   printHtml(title, `<header><img src="/miel-black.svg"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></header>${sections.map((s) => `<h2>${esc(s.title)}</h2><table><thead><tr>${s.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('')}`,

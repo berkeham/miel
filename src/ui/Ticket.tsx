@@ -9,26 +9,30 @@ import type { Batch, Item, Order } from '@/lib/types';
 import { approved, Btn, cx, form, Modal, Tag, type FieldDef } from './kit';
 import { PaySheet } from './PaySheet';
 
-export const ST: Record<Item['status'], [string, 'mute' | 'ok' | 'warn' | 'bad' | 'info' | 'gold']> = { new: ['Yeni', 'gold'], preparing: ['Hazırlanıyor', 'warn'], ready: ['Hazır', 'ok'], delivered: ['Teslim edildi', 'mute'], cancelled: ['İptal', 'bad'] };
 export const act = async (fn: string, args: Record<string, unknown>) => { const o = await rpc<Order>(fn, args); mergeOrders([o]); return o; };
 export const orderItems = (o: Order) => o.batches.flatMap((b) => b.items);
 
+interface G { key: string; first: Item; qty: number; paid: number; total: number; off: boolean; parts: { i: Item; b: Batch }[] }
+const groupLines = (o: Order) => {
+  const m = new Map<string, G>();
+  for (const b of o.batches) for (const i of b.items) { const off = i.status === 'cancelled', k = [i.product_id, i.price, i.options.map((x) => x.name).join(), i.note ?? '', off].join('|'); const g = m.get(k) ?? { key: k, first: i, qty: 0, paid: 0, total: 0, off, parts: [] }; g.qty += i.qty; g.paid += i.paid_qty; g.total += i.total; g.parts.push({ i, b }); m.set(k, g); }
+  return [...m.values()].sort((a, b) => Number(a.off) - Number(b.off));
+};
+/** Aynı ürünler tek satırda. Satıra dokununca hangisinin ne zaman, kim tarafından girildiği açılır. */
 export function OrderLines({ order }: { order: Order }) {
-  const [it, setIt] = useState<{ i: Item; b: Batch } | null>(null); const editable = order.status === 'open' && (can('order.create') || can('order.cancel'));
-  return <div>{order.batches.map((b) => <section key={b.id} className="mb-3"><h3 className="mb-0.5 flex items-center gap-2 text-sm text-mute"><span className="num text-ink">{time(b.at)}</span>{b.by}{b.client_at && Date.parse(b.at) - Date.parse(b.client_at) > 60000 && <Tag c="info">çevrimdışı alındı {time(b.client_at)}</Tag>}</h3>
-    {b.items.map((i) => { const off = i.status === 'cancelled', full = i.paid_qty >= i.qty && !off; return <button key={i.id} disabled={!editable || off} onClick={() => setIt({ i, b })} className="flex w-full items-start gap-3 rounded-sm px-2 py-2 text-left enabled:hover:bg-panel">
-      <span className={cx('num w-7 shrink-0 text-[17px]', off ? 'text-mute' : 'text-gold')}>{i.qty}x</span><span className="min-w-0 flex-1"><span className={cx('block font-medium', off && 'text-mute line-through')}>{i.name}</span>{(i.options.length > 0 || i.note) && <span className="block text-sm text-mute">{[...i.options.map((o) => o.name), i.note].filter(Boolean).join(', ')}</span>}{off && <span className="block text-sm text-bad">{i.cancel_reason}</span>}
-        {(i.paid_qty > 0 || (!off && i.status !== 'delivered')) && <span className="mt-1 flex flex-wrap gap-1.5">{!off && i.status !== 'delivered' && <Tag c={ST[i.status][1]}>{ST[i.status][0]}</Tag>}{i.paid_qty > 0 && <Tag c="ok">{full ? 'Ödendi' : `${i.paid_qty}/${i.qty} ödendi`}</Tag>}</span>}</span>
-      <span className={cx('num shrink-0 text-right', off && 'text-mute line-through')}>{num(i.total)}{i.qty > 1 && <span className="block text-sm font-normal text-mute">{num(i.price)}</span>}</span></button>; })}</section>)}
-    {it && <ItemActions order={order} item={it.i} onClose={() => setIt(null)} />}</div>;
+  const [key, setKey] = useState<string | null>(null); const [it, setIt] = useState<Item | null>(null); const groups = groupLines(order), g = groups.find((x) => x.key === key); const editable = order.status === 'open' && (can('order.create') || can('order.cancel'));
+  return <div className="mb-3">{groups.map((x) => <button key={x.key} onClick={() => setKey(x.key)} className="flex w-full items-start gap-3 rounded-sm px-2 py-2 text-left hover:bg-panel">
+      <span className={cx('num w-8 shrink-0 text-[17px]', x.off ? 'text-mute' : 'text-gold')}>{x.qty}x</span><span className="min-w-0 flex-1"><span className={cx('block font-medium', x.off && 'text-mute line-through')}>{x.first.name}</span>{(x.first.options.length > 0 || x.first.note) && <span className="block text-sm text-mute">{[...x.first.options.map((o) => o.name), x.first.note].filter(Boolean).join(', ')}</span>}{x.off && <span className="block text-sm text-bad">İptal edildi</span>}{x.paid > 0 && <span className="mt-1 block"><Tag c="ok">{x.paid >= x.qty ? 'Ödendi' : `${x.paid}/${x.qty} ödendi`}</Tag></span>}</span>
+      <span className={cx('num shrink-0 text-right', x.off && 'text-mute line-through')}>{num(x.total)}{x.qty > 1 && <span className="block text-sm font-normal text-mute">{num(x.first.price)}</span>}</span></button>)}
+    {g && <Modal title={`${g.qty} ${g.first.name}`} onClose={() => setKey(null)}><p className="mb-2 text-mute">{g.off ? 'İptal edilen girişler' : editable ? 'Değiştirmek istediğiniz girişe dokunun.' : 'Girildiği saatler'}</p><ul>{g.parts.map(({ i, b }) => <li key={i.id}><button disabled={!editable || g.off} onClick={() => { setKey(null); setIt(i); }} className="flex min-h-14 w-full items-center gap-4 border-b border-line px-2 py-2 text-left enabled:hover:bg-panel"><span className="num text-lg">{time(b.at)}</span><span className="num w-8 text-gold">{i.qty}x</span><span className="min-w-0 flex-1">{b.by}{b.client_at && Date.parse(b.at) - Date.parse(b.client_at) > 60000 && <span className="block text-sm text-mute">çevrimdışı alındı, {time(b.client_at)}</span>}{i.cancel_reason && <span className="block text-sm text-bad">{i.cancel_reason}</span>}</span>{i.paid_qty > 0 && <Tag c="ok">{i.paid_qty >= i.qty ? 'Ödendi' : `${i.paid_qty}/${i.qty} ödendi`}</Tag>}<span className="num">{num(i.total)}</span></button></li>)}</ul></Modal>}
+    {it && <ItemActions order={order} item={it} onClose={() => setIt(null)} />}</div>;
 }
 function ItemActions({ order, item, onClose }: { order: Order; item: Item; onClose: () => void }) {
   const left = item.qty - item.paid_qty;
   const cancel = async () => { onClose(); await form({ title: `${item.name} iptali`, submit: 'İptal et', danger: true, initial: { q: left }, fields: [...(left > 1 ? [{ key: 'q', label: `Kaç adet? (en fazla ${left})`, type: 'int', required: true } as FieldDef] : []), { key: 'r', label: 'İptal nedeni', type: 'textarea', required: true, auto: true }], run: (v) => approved('order.cancel', 'Ürün iptali', (a) => act('cancel_item', { p_item: item.id, p_qty: v.q ?? 1, p_reason: v.r, p_approval: a })) }); };
   return <Modal title={item.name} onClose={onClose}><div className="grid gap-2">
     {can('order.create') && <><Btn onClick={async () => { const p = getState().products.find((x) => x.id === item.product_id); if (!p) throw new Error('Ürün artık menüde yok.'); await submitOrder({ table_id: order.type === 'table' ? order.table_id : null, order_id: order.type === 'table' ? null : order.id, label: order.label }, [{ key: uuid(), product_id: p.id, name: p.name, qty: 1, price: p.price, options: item.options.filter((o) => o.id).map((o) => ({ ...o, id: o.id! })), note: item.note ?? '' }]); toast(`1 ${item.name} daha eklendi`); onClose(); }}>Aynısından bir adet daha</Btn>
-      <Btn onClick={async () => { onClose(); await form({ title: 'Ürün notu', submit: 'Kaydet', initial: { n: item.note }, fields: [{ key: 'n', label: 'Not', auto: true }], run: (v) => act('set_item_note', { p_item: item.id, p_note: v.n }) }); }}>{item.note ? 'Notu değiştir' : 'Not ekle'}</Btn>
-      {item.status !== 'delivered' && <Btn v="ok" onClick={async () => { mergeOrders(await rpc<Order[]>('set_item_status', { p_items: [item.id], p_status: 'delivered' })); onClose(); }}>Teslim edildi</Btn>}</>}
+      <Btn onClick={async () => { onClose(); await form({ title: 'Ürün notu', submit: 'Kaydet', initial: { n: item.note }, fields: [{ key: 'n', label: 'Not', auto: true }], run: (v) => act('set_item_note', { p_item: item.id, p_note: v.n }) }); }}>{item.note ? 'Notu değiştir' : 'Not ekle'}</Btn></>}
     {left > 0 && <Btn v="danger" onClick={cancel}>İptal et</Btn>}</div></Modal>;
 }
 export function Totals({ o }: { o: Order }) {

@@ -23,7 +23,7 @@ export interface Method { id: string; name: string; kind: 'cash' | 'card' | 'mea
 export interface Brand { id: Id; name: string; active: boolean; sort: number }
 export interface Settings {
   name: string; logo_url: string | null; address: string | null; phone: string | null; email: string | null; hours: string | null; currency: string; timezone: string; day_start_hour: number; prices_include_tax: boolean; tax_rate: number | null;
-  long_open_minutes: number; receipt_footer: string; receipt_width_mm: number; auto_print_kitchen: boolean; auto_print_receipt: boolean; notify_sound: boolean; notify_toast: boolean; accent: string; density: 'normal' | 'compact';
+  long_open_minutes: number; receipt_footer: string; receipt_width_mm: number; auto_print_kitchen: boolean; auto_print_receipt: boolean; notify_sound: boolean; notify_toast: boolean; accent: string; density: 'normal' | 'compact'; auto_print_mode: 'new' | 'full'; order_show_minutes: number;
 }
 export interface Profile { id: Id; name: string; username: string; role: string; role_name: string; is_admin: boolean; max_discount_pct: number; has_pin: boolean; on_shift: string | null; perms: string[] }
 export interface Session {

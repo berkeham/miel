@@ -4,17 +4,17 @@ import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 import { sb, rpc, q, AppError } from './supabase';
 import { fold, tl, uuid } from './format';
 import { chime } from './sound';
-import { autoPrintBatch } from './print';
+import { autoPrint } from './print';
 import type { Brand, CartLine, Category, Group, Method, OptionGroup, Order, Pending, Product, Profile, Session, Settings, Station, Table } from './types';
 
 interface State {
   boot: 'loading' | 'setup' | 'login' | 'noaccess' | 'ready' | 'error'; bootError?: string;
   profile: Profile | null; settings: Settings; tables: Table[]; groups: Group[]; categories: Category[]; products: Product[]; optionGroups: OptionGroup[]; stations: Station[]; methods: Method[]; brands: Brand[];
-  orders: Record<string, Order>; register: { open: boolean; session?: Session } | null; outbox: Pending[]; drafts: Record<string, CartLine[]>;
-  online: boolean; live: boolean; now: number; ticks: Record<string, number>; toasts: { id: string; text: string; kind: 'ok' | 'err' | 'info'; sub?: string }[]; muted: boolean;
+  orders: Record<string, Order>; register: { open: boolean; session?: Session; last_drawer?: number | null } | null; outbox: Pending[]; drafts: Record<string, CartLine[]>;
+  online: boolean; live: boolean; now: number; ticks: Record<string, number>; toasts: { id: string; text: string; kind: 'ok' | 'err' | 'info'; sub?: string }[]; muted: boolean; shared: boolean; locked: boolean;
 }
-const defaults: Settings = { name: 'Miel Coffee', logo_url: null, address: null, phone: null, email: null, hours: null, currency: 'TRY', timezone: 'Europe/Istanbul', day_start_hour: 5, prices_include_tax: true, tax_rate: null, long_open_minutes: 120, receipt_footer: '', receipt_width_mm: 80, auto_print_kitchen: false, auto_print_receipt: false, notify_sound: true, notify_toast: true, accent: '#D6AD62', density: 'normal' };
-let state: State = { boot: 'loading', profile: null, settings: defaults, tables: [], groups: [], categories: [], products: [], optionGroups: [], stations: [], methods: [], brands: [], orders: {}, register: null, outbox: [], drafts: {}, online: true, live: false, now: Date.now(), ticks: {}, toasts: [], muted: false };
+const defaults: Settings = { name: 'Miel Coffee', logo_url: null, address: null, phone: null, email: null, hours: null, currency: 'TRY', timezone: 'Europe/Istanbul', day_start_hour: 5, prices_include_tax: true, tax_rate: null, long_open_minutes: 120, receipt_footer: '', receipt_width_mm: 80, auto_print_kitchen: true, auto_print_receipt: false, notify_sound: true, notify_toast: true, accent: '#D6AD62', density: 'normal', auto_print_mode: 'new', order_show_minutes: 10 };
+let state: State = { boot: 'loading', profile: null, settings: defaults, tables: [], groups: [], categories: [], products: [], optionGroups: [], stations: [], methods: [], brands: [], orders: {}, register: null, outbox: [], drafts: {}, online: true, live: false, now: Date.now(), ticks: {}, toasts: [], muted: false, shared: false, locked: false };
 const listeners = new Set<() => void>();
 export const getState = () => state;
 export function setState(p: Partial<State> | ((s: State) => Partial<State>)) { state = { ...state, ...(typeof p === 'function' ? p(state) : p) }; listeners.forEach((l) => l()); }
@@ -43,13 +43,15 @@ export async function loadCatalog() {
   const cat = { settings, groups, tables, categories, products: p, optionGroups: og, stations, methods, brands };
   setState(cat); cache.set('catalog', cat);
 }
-const visible = (o: Order) => o.status === 'open' || (o.status === 'closed' && o.batches.some((b) => b.items.some((i) => ['new', 'preparing', 'ready'].includes(i.status))));
+/** Kapanan satışlar, sipariş ekranındaki süre dolana kadar elde tutulur. */
+const visible = (o: Order) => o.status === 'open' || (o.status === 'closed' && Date.now() - Date.parse(o.closed_at!) < (state.settings.order_show_minutes + 1) * 60000);
 export function mergeOrders(list: Order[], full = false) {
   setState((s) => {
     const next = full ? {} as Record<string, Order> : { ...s.orders };
     for (const o of list) { const cur = s.orders[o.id]; const best = cur && cur.version > o.version ? cur : o; if (visible(best)) next[o.id] = best; else delete next[o.id]; }
     cache.set('orders', next); return { orders: next };
   });
+  if (state.boot === 'ready') autoPrint(list);
 }
 export async function loadOrders() { if (can('floor.view')) mergeOrders(await rpc<Order[]>('open_orders'), true); }
 export async function loadRegister() { setState({ register: await rpc('register_status') }); }
@@ -68,13 +70,12 @@ function onFeed(e: Feed) {
   const s = state, mine = e.actor === s.profile?.id;
   if (e.topic === 'order' && e.ref) {
     const known = ids; known.add(e.ref); clearTimeout(idTimer);
-    idTimer = setTimeout(async () => { const l = [...ids]; ids.clear(); try { const got = await rpc<Order[]>('get_orders', { p_ids: l }); mergeOrders(got); if (e.kind === 'new_batch') got.forEach(autoPrintBatch); } catch { later('orders', 1500, loadOrders); } }, 40);
+    idTimer = setTimeout(async () => { const l = [...ids]; ids.clear(); try { const got = await rpc<Order[]>('get_orders', { p_ids: l }); mergeOrders(got); } catch { later('orders', 1500, loadOrders); } }, 40);
     if (!mine) {
       const desk = can('payment.take') || can('kitchen.update');
       const note = (t: string, sub?: string, sound: 'order' | 'ready' | 'bill' = 'order') => { if (s.settings.notify_toast) toast(t, 'info', sub); if (s.settings.notify_sound && !s.muted) chime(sound); };
       if (e.kind === 'new_batch' && desk) note(`${e.label} · yeni sipariş`, `${e.actor_name}: ${e.detail}`);
       if (e.kind === 'bill' && can('payment.take')) note(`${e.label} hesap istiyor`, e.actor_name ?? undefined, 'bill');
-      if (e.kind === 'status_ready' && s.orders[e.ref]?.opened_by === s.profile?.id) note(`${e.label} · sipariş hazır`, undefined, 'ready');
     }
     if (['payment', 'closed', 'refund'].includes(e.kind)) later('register', 150, loadRegister);
   }
@@ -84,12 +85,13 @@ function onFeed(e: Feed) {
   if (e.topic === 'stock' && e.kind === 'low' && can('stock.view')) toast(`Stok azaldı: ${e.label}`, 'info', `Kalan ${e.detail}`);
   later('tick-' + e.topic, 120, async () => tick(e.topic));
 }
-let channel: ReturnType<typeof sb.channel> | null = null;
+let channel: ReturnType<typeof sb.channel> | null = null, channelNo = 0;
 export async function resync() { await Promise.allSettled([loadOrders(), loadRegister()]); await flushOutbox(); }
 function connect() {
   if (channel) sb.removeChannel(channel);
-  channel = sb.channel('miel-feed').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'change_feed' }, (p) => onFeed(p.new as Feed))
-    .subscribe((st) => { const live = st === 'SUBSCRIBED'; if (live !== state.live) setState({ live }); if (live) { resync(); setTimeout(resync, 3500); } }); // ikinci eşitleme: abonelik onayı ile dinlemenin başlaması arasındaki boşluk
+  const no = ++channelNo;
+  channel = sb.channel(`miel-feed-${no}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'change_feed' }, (p) => onFeed(p.new as Feed))
+    .subscribe((st) => { if (no !== channelNo) return; const live = st === 'SUBSCRIBED'; if (live !== state.live) setState({ live }); if (live) { resync(); setTimeout(resync, 3500); } }); // ikinci eşitleme: abonelik onayı ile dinlemenin başlaması arasındaki boşluk
 }
 
 /* ── Çevrimdışı kuyruk ──
@@ -140,9 +142,9 @@ let started = false;
 export async function boot() {
   if (!started) {
     started = true;
-    try { setState({ drafts: JSON.parse(localStorage.getItem('miel-drafts') || '{}'), muted: !!localStorage.getItem('miel-muted') }); } catch {}
+    try { setState({ drafts: JSON.parse(localStorage.getItem('miel-drafts') || '{}'), muted: !!localStorage.getItem('miel-muted'), shared: !!localStorage.getItem('miel-device'), locked: !!localStorage.getItem('miel-device') && !!localStorage.getItem('miel-locked') }); } catch {}
     const ob = (await cache.get<Pending[]>('outbox')) ?? JSON.parse(localStorage.getItem('miel-outbox') || '[]'); setState({ outbox: ob });
-    window.addEventListener('online', () => { setState({ online: true }); resync(); }); window.addEventListener('offline', () => setState({ online: false, live: false }));
+    window.addEventListener('online', () => { setState({ online: true, locked: state.locked || !!localStorage.getItem('miel-relock') }); localStorage.removeItem('miel-relock'); resync(); }); window.addEventListener('offline', () => setState({ online: false, live: false }));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.boot === 'ready') resync(); });
     let n = 0;
     setInterval(() => {
@@ -152,7 +154,7 @@ export async function boot() {
       if (n % 5 === 0 && document.visibilityState === 'visible' && state.online) loadProfile().catch(() => {}); // hesabı kapatılan veya yetkisi değişen personel
       if (n % 4 === 0) setState({ now: Date.now() });
     }, 5000);
-    sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { if (channel) { sb.removeChannel(channel); channel = null; } setState({ boot: 'login', profile: null, orders: {}, register: null, live: false }); idbDel('orders').catch(() => {}); idbDel('profile').catch(() => {}); } });
+    sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { channelNo++; if (channel) { sb.removeChannel(channel); channel = null; } setState({ boot: 'login', profile: null, orders: {}, register: null, live: false }); idbDel('orders').catch(() => {}); idbDel('profile').catch(() => {}); } });
   }
   const { data } = await sb.auth.getSession();
   if (!data.session) {
