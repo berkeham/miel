@@ -29,8 +29,10 @@ export function printTicket(o: Order, b: Batch, stationId?: string) {
   const items = b.items.filter((i) => i.status !== 'cancelled' && (!stationId || i.station_id === stationId)); if (!items.length) return;
   printHtml(`Sipariş ${o.label}`, `<h1 style="font-size:26px">${esc(o.label)}</h1><p class="c">${time(b.at)} · ${esc(b.by)}</p><hr><table>${items.map((i) => `<tr><td class="k">${i.qty} x ${esc(i.name)}${i.options.length ? `<div class="opt">${esc(i.options.map((x) => x.name).join(', '))}</div>` : ''}${i.note ? `<div class="opt b">Not: ${esc(i.note)}</div>` : ''}</td><td></td></tr>`).join('')}</table><hr>`, thermal(getState().settings.receipt_width_mm));
 }
+/** Telefon ve tabletler hiçbir ayarda kendiliğinden yazdırmaz ("Masaüstü sitesi" açıkken de). Dokunmatik kasa Windows'tur. */
+export const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (!/Windows/.test(navigator.userAgent) && navigator.maxTouchPoints > 0);
 /** Bu cihaz siparişleri yazdırır mı? Elle seçilmediyse ortak kasa yazdırır. */
-export const isPrinter = () => { const v = localStorage.getItem('miel-printer'); return v == null ? !!localStorage.getItem('miel-device') : v === '1'; };
+export const isPrinter = () => { if (isMobile()) return false; const v = localStorage.getItem('miel-printer'); return v == null ? !!localStorage.getItem('miel-device') : v === '1'; };
 export const setPrinter = (on: boolean) => { localStorage.setItem('miel-printer', on ? '1' : '0'); localStorage.setItem('miel-printer-since', String(Date.now())); };
 let queue = Promise.resolve();
 /** Yeni gelen her sipariş bir kez yazdırılır. Bağlantı koptuysa son 15 dakikanın kaçan siparişleri de çıkar. */

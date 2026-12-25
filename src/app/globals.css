@@ -20,3 +20,8 @@ input, select, textarea { font: inherit; color: inherit; }
 input[type=checkbox] { accent-color: var(--color-gold); width: 18px; height: 18px; flex: none; }
 @keyframes in { from { opacity: 0; transform: translateY(10px); } } .pop { animation: in .18s cubic-bezier(.2,.8,.2,1); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Ekran klavyesi: açıkken uygulama ve pencereler klavyenin üstünde kalan alana sığar */
+html { --kb: 0px; } html[data-kb=text] { --kb: 296px; } html[data-kb=num] { --kb: 252px; }
+html[data-kb] .h-dvh { height: calc(100dvh - var(--kb)); } html[data-kb] .min-h-dvh { min-height: calc(100dvh - var(--kb)); padding-bottom: 0; }
+html[data-kb] body { height: calc(100dvh - var(--kb)); overflow-y: auto; }

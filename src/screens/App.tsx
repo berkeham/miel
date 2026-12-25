@@ -6,7 +6,7 @@ import { configured, rpc, sb, AppError } from '@/lib/supabase';
 import { go, usePath } from '@/lib/nav';
 import { dur, minutesSince, time, today, dayLong } from '@/lib/format';
 import { Btn, confirm, cx, form, FormHost, Loading, Modal, Toasts } from '@/ui/kit';
-import { Login, Setup, Logo } from './Auth'; import Switch from './Switch';
+import { Login, Setup, Logo } from './Auth'; import Switch from './Switch'; import Keyboard from '@/ui/Keyboard';
 import { lockMinutes, setLocked } from '@/lib/device';
 import Floor from './Floor'; import TableScreen from './TableScreen'; import SelfSale from './SelfSale'; import Orders from './Orders';
 const Overview = lazy(() => import('./Overview')), Register = lazy(() => import('./Register')), Products = lazy(() => import('./Products')), Categories = lazy(() => import('./Categories')), Stock = lazy(() => import('./Stock')), Suppliers = lazy(() => import('./Suppliers')), Finance = lazy(() => import('./Finance')), Staff = lazy(() => import('./Staff')), Shifts = lazy(() => import('./Shifts')), Campaigns = lazy(() => import('./Campaigns')), Reports = lazy(() => import('./Reports')), Audit = lazy(() => import('./Audit')), SettingsPage = lazy(() => import('./Settings'));
@@ -39,7 +39,7 @@ export default function App() {
   useEffect(() => { document.documentElement.style.setProperty('--gold', accent); }, [accent]);
   if (!mounted || (configured && st === 'loading')) return <div className="grid h-dvh place-items-center"><Logo className="w-44 animate-pulse" /></div>;
   if (!configured) return <Center title="Bağlantı ayarları eksik">Sunucuda NEXT_PUBLIC_SUPABASE_URL ve NEXT_PUBLIC_SUPABASE_KEY tanımlanmalı. Kurulum kılavuzunun 3. adımına bakın.</Center>;
-  return <>{st === 'setup' ? <Setup /> : st === 'login' ? <LoginGate /> : st === 'noaccess' ? <Center title="Hesabınız kapalı" action={<Btn onClick={() => sb.auth.signOut({ scope: 'local' })}>Başka hesapla gir</Btn>}>Bu hesap pasif durumda. Yöneticinize başvurun.</Center> : st === 'error' ? <Center title="Sisteme ulaşılamadı" action={<Btn v="primary" onClick={() => boot()}>Yeniden dene</Btn>}>{err}</Center> : <Shell />}<FormHost /><Toasts /></>;
+  return <>{st === 'setup' ? <Setup /> : st === 'login' ? <LoginGate /> : st === 'noaccess' ? <Center title="Hesabınız kapalı" action={<Btn onClick={() => sb.auth.signOut({ scope: 'local' })}>Başka hesapla gir</Btn>}>Bu hesap pasif durumda. Yöneticinize başvurun.</Center> : st === 'error' ? <Center title="Sisteme ulaşılamadı" action={<Btn v="primary" onClick={() => boot()}>Yeniden dene</Btn>}>{err}</Center> : <Shell />}<FormHost /><Toasts /><Keyboard /></>;
 }
 const Center = ({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) => <div className="grid h-dvh place-items-center p-6"><div className="max-w-sm"><Logo className="mb-8 w-40" /><h1 className="mb-2 text-xl font-semibold">{title}</h1><p className="mb-5 text-mute">{children}</p>{action}</div></div>;
 

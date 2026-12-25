@@ -46,5 +46,6 @@ console.log('TEST 12 · Kasa kapanışı'); const s0 = (await call(adm, 'registe
 const all = (await svc.from('orders').select('*')).data; const pays = (await svc.from('payments').select('*')).data; ok(all.every((x) => x.paid_total === pays.filter((p) => p.order_id === x.id).reduce((a, p) => a + (p.kind === 'payment' ? p.amount : -p.amount), 0)), 'Mutabakat: her hesapta ödenen = ödeme kayıtları toplamı'); ok((await adm.from('audit_logs').select('id')).data.length > 60, 'Bütün işlemler geçmişe yazıldı');
 await (await import('./pages.mjs')).default({ br, desk, p1, shot, APP, adm, kasa, call, ok, order, PW, day, T, items, id, watch });
 await (await import('./daily.mjs')).default({ br, shot, APP, adm, kasa, berke, call, ok, PW, T, P, id, items, watch, order });
+await (await import('./keyboard.mjs')).default({ br, shot, APP, adm, call, ok, PW, T, watch, p1 });
 await (await import('./switch.mjs')).default({ br, shot, APP, adm, kasa, berke, call, ok, PW, T, watch });
 ok(!errs.length, 'Tarayıcıda JavaScript hatası yok', errs.slice(0, 5).join('\n')); console.log(`\n${pass} başarılı, ${failN} hatalı`); await br.close(); process.exit(failN ? 1 : 0);
