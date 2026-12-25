@@ -10,11 +10,11 @@ import { approved, Btn, confirm, cx, Modal, Stepper } from './kit';
 interface OG { id: string; name: string; price: number; info: string; left: number; parts: { id: string; left: number }[] }
 /** Aynı ürünler tek satır; seçilen adet, ilk girilen siparişten başlayarak dağıtılır. */
 function openGroups(items: Item[]): OG[] {
-  const m = new Map<string, OG>(); for (const i of items) { const left = i.qty - i.paid_qty; if (i.status === 'cancelled' || left <= 0) continue; const info = i.options.map((o) => o.name).join(', '), k = `${i.product_id}|${i.price}|${info}`; const g = m.get(k) ?? { id: k, name: i.name, price: i.price, info, left: 0, parts: [] }; g.left += left; g.parts.push({ id: i.id, left }); m.set(k, g); } return [...m.values()];
+  const m = new Map<string, OG>(); for (const i of items) { const left = i.qty - i.paid_qty; if (i.status === 'cancelled' || left <= 0) continue; const info = i.options.map((o) => o.name).join(', '), price = i.price - (i.disc ?? 0) / i.qty, k = `${i.product_id}|${price}|${info}`; const g = m.get(k) ?? { id: k, name: i.name, price, info, left: 0, parts: [] }; g.left += left; g.parts.push({ id: i.id, left }); m.set(k, g); } return [...m.values()];
 }
 const icon = { cash: Banknote, card: CreditCard, meal_card: UtensilsCrossed };
 export interface PayArgs { txn: string; lines: PayLine[]; items: { item_id: string; qty: number }[] | null; overpay: number; approval: string | null }
-/** Tek ödeme penceresi: tam, parçalı, karma yöntem ve ürün bazında ödeme. Tutarı son sözü söyleyen sunucu doğrular. */
+/** subtotal: ürün indirimleri düşülmüş, hesap indirimi düşülmemiş tutar. Tek ödeme penceresi: tam, parçalı, karma yöntem ve ürün bazında ödeme. Tutarı son sözü söyleyen sunucu doğrular. */
 export function PaySheet({ title, total, subtotal, paid, items, onPay, onClose }: { title: string; total: number; subtotal: number; paid: number; items?: Item[]; onPay: (a: PayArgs) => Promise<boolean>; onClose: () => void }) {
   const methods = useStore((s) => s.methods), brands = useStore((s) => s.brands); const remaining = total - paid; const open = useMemo(() => openGroups(items ?? []), [items]);
   const [mode, setMode] = useState<'amount' | 'items'>('amount'); const [sel, setSel] = useState<Record<string, number>>({}); const [lines, setLines] = useState<(PayLine & { k: string; over?: number })[]>([]); const [entry, setEntry] = useState(''); const [brandFor, setBrandFor] = useState<Method | null>(null); const [busy, setBusy] = useState(false);

@@ -47,5 +47,7 @@ const all = (await svc.from('orders').select('*')).data; const pays = (await svc
 await (await import('./pages.mjs')).default({ br, desk, p1, shot, APP, adm, kasa, call, ok, order, PW, day, T, items, id, watch });
 await (await import('./daily.mjs')).default({ br, shot, APP, adm, kasa, berke, call, ok, PW, T, P, id, items, watch, order });
 await (await import('./keyboard.mjs')).default({ br, shot, APP, adm, call, ok, PW, T, watch, p1 });
+await (await import('./itemdisc.mjs')).default({ br, shot, APP, adm, kasa, berke, call, err, ok, PW, T, P, id, items, watch, svc });
+await (await import('./tasks.mjs')).default({ br, shot, APP, adm, kasa, berke, ruya, call, err, ok, PW, id, watch, p1, svc });
 await (await import('./switch.mjs')).default({ br, shot, APP, adm, kasa, berke, call, ok, PW, T, watch });
 ok(!errs.length, 'Tarayıcıda JavaScript hatası yok', errs.slice(0, 5).join('\n')); console.log(`\n${pass} başarılı, ${failN} hatalı`); await br.close(); process.exit(failN ? 1 : 0);

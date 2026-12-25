@@ -5,16 +5,17 @@ import { sb, rpc, q, AppError } from './supabase';
 import { fold, tl, uuid } from './format';
 import { chime } from './sound';
 import { autoPrint } from './print';
+import type { MyTask } from './tasks';
 import type { Brand, CartLine, Category, Group, Method, OptionGroup, Order, Pending, Product, Profile, Session, Settings, Station, Table } from './types';
 
 interface State {
   boot: 'loading' | 'setup' | 'login' | 'noaccess' | 'ready' | 'error'; bootError?: string;
   profile: Profile | null; settings: Settings; tables: Table[]; groups: Group[]; categories: Category[]; products: Product[]; optionGroups: OptionGroup[]; stations: Station[]; methods: Method[]; brands: Brand[];
   orders: Record<string, Order>; register: { open: boolean; session?: Session; last_drawer?: number | null } | null; outbox: Pending[]; drafts: Record<string, CartLine[]>;
-  online: boolean; live: boolean; now: number; ticks: Record<string, number>; toasts: { id: string; text: string; kind: 'ok' | 'err' | 'info'; sub?: string }[]; muted: boolean; shared: boolean; locked: boolean;
+  online: boolean; live: boolean; now: number; ticks: Record<string, number>; toasts: { id: string; text: string; kind: 'ok' | 'err' | 'info'; sub?: string }[]; muted: boolean; shared: boolean; locked: boolean; tasks: MyTask[];
 }
 const defaults: Settings = { name: 'Miel Coffee', logo_url: null, address: null, phone: null, email: null, hours: null, currency: 'TRY', timezone: 'Europe/Istanbul', day_start_hour: 5, prices_include_tax: true, tax_rate: null, long_open_minutes: 120, receipt_footer: '', receipt_width_mm: 80, auto_print_kitchen: true, auto_print_receipt: false, notify_sound: true, notify_toast: true, accent: '#D6AD62', density: 'normal', auto_print_mode: 'new', order_show_minutes: 10 };
-let state: State = { boot: 'loading', profile: null, settings: defaults, tables: [], groups: [], categories: [], products: [], optionGroups: [], stations: [], methods: [], brands: [], orders: {}, register: null, outbox: [], drafts: {}, online: true, live: false, now: Date.now(), ticks: {}, toasts: [], muted: false, shared: false, locked: false };
+let state: State = { boot: 'loading', profile: null, settings: defaults, tables: [], groups: [], categories: [], products: [], optionGroups: [], stations: [], methods: [], brands: [], orders: {}, register: null, outbox: [], drafts: {}, online: true, live: false, now: Date.now(), ticks: {}, toasts: [], muted: false, shared: false, locked: false, tasks: [] };
 const listeners = new Set<() => void>();
 export const getState = () => state;
 export function setState(p: Partial<State> | ((s: State) => Partial<State>)) { state = { ...state, ...(typeof p === 'function' ? p(state) : p) }; listeners.forEach((l) => l()); }
@@ -55,6 +56,12 @@ export function mergeOrders(list: Order[], full = false) {
 }
 export async function loadOrders() { if (can('floor.view')) mergeOrders(await rpc<Order[]>('open_orders'), true); }
 export async function loadRegister() { setState({ register: await rpc('register_status') }); }
+/** Bana verilen, cevap bekleyen görevler. Süre, telefonun saatinden bağımsız olsun diye sunucudan "kalan saniye" olarak gelir. */
+export async function loadTasks() {
+  const me = state.profile?.id; if (!me) return; const l = await rpc<(Omit<MyTask, 'due'> & { left: number })[]>('my_tasks', { p_seen: document.visibilityState === 'visible' }); if (state.profile?.id !== me) return;
+  const next = l.map(({ left, ...t }) => ({ ...t, due: Date.now() + left * 1000 })), fresh = next.filter((t) => !state.tasks.some((x) => x.id === t.id)); setState({ tasks: next });
+  if (fresh.length) { if (fresh.some((t) => t.due > Date.now())) toast('Yeni göreviniz var', 'info', fresh[0].text); if (!state.muted) chime('bill'); }
+}
 /** Kasa kapalı görünüyorsa engellemeden önce sunucuya sorar. */
 export async function registerOpen() { if (!state.register?.open) await loadRegister(); if (!state.register?.open) throw new AppError('Kasa açık değil. Önce “Kasa ve Ödemeler” ekranından kasa açılışı yapın.'); }
 export async function loadProfile() {
@@ -83,10 +90,14 @@ function onFeed(e: Feed) {
   if (e.topic === 'catalog' || e.topic === 'settings') later('catalog', 400, loadCatalog);
   if (e.topic === 'staff') later('staff', 400, async () => { await loadProfile(); await loadOrders(); });
   if (e.topic === 'stock' && e.kind === 'low' && can('stock.view')) toast(`Stok azaldı: ${e.label}`, 'info', `Kalan ${e.detail}`);
+  if (e.topic === 'task') {
+    later('tasks', 100, loadTasks);
+    if (!mine && can('task.manage') && s.settings.notify_toast) { if (e.kind === 'done') toast(`${e.actor_name} görevi yaptı`, 'info'); if (e.kind === 'declined') toast(`${e.actor_name} görevi şu an yapamıyor`, 'info'); if (e.kind === 'late') toast('Bir görevin süresi doldu', 'info'); }
+  }
   later('tick-' + e.topic, 120, async () => tick(e.topic));
 }
 let channel: ReturnType<typeof sb.channel> | null = null, channelNo = 0;
-export async function resync() { await Promise.allSettled([loadOrders(), loadRegister()]); await flushOutbox(); }
+export async function resync() { await Promise.allSettled([loadOrders(), loadRegister(), loadTasks()]); await flushOutbox(); }
 function connect() {
   if (channel) sb.removeChannel(channel);
   const no = ++channelNo;
@@ -152,9 +163,9 @@ export async function boot() {
       if (state.outbox.some((x) => !x.error)) flushOutbox();
       if (document.visibilityState === 'visible' && (!state.live || !state.online || n % 12 === 0)) Promise.all([loadOrders(), loadRegister()]).then(() => { if (!state.online) { setState({ online: true }); flushOutbox(); } }, (e) => { if (e instanceof AppError && e.network) setState({ online: false }); });
       if (n % 5 === 0 && document.visibilityState === 'visible' && state.online) loadProfile().catch(() => {}); // hesabı kapatılan veya yetkisi değişen personel
-      if (n % 4 === 0) setState({ now: Date.now() });
+      if (n % 4 === 0) setState({ now: Date.now() }); if (n % 12 === 6 && document.visibilityState === 'visible' && state.online) loadTasks().catch(() => {});
     }, 5000);
-    sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { channelNo++; if (channel) { sb.removeChannel(channel); channel = null; } setState({ boot: 'login', profile: null, orders: {}, register: null, live: false }); idbDel('orders').catch(() => {}); idbDel('profile').catch(() => {}); } });
+    sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') { channelNo++; if (channel) { sb.removeChannel(channel); channel = null; } setState({ boot: 'login', profile: null, orders: {}, register: null, live: false, tasks: [] }); idbDel('orders').catch(() => {}); idbDel('profile').catch(() => {}); } });
   }
   const { data } = await sb.auth.getSession();
   if (!data.session) {
@@ -170,6 +181,7 @@ export async function boot() {
 export async function signOut() {
   const n = state.outbox.filter((x) => x.user === state.profile?.id).length;
   if (n) throw new AppError(`${n} sipariş henüz gönderilmedi. İnternet gelip gönderilmeden çıkış yapmayın.`);
+  await import('./push').then((p) => p.dropPush()).catch(() => {}); // telefon başkasına geçerse eski kişinin görevleri gelmesin
   await sb.auth.signOut({ scope: 'local' });
 }
 export const discountText = (o: Order) => (o.discount ? `−${tl(o.discount)}` : '');

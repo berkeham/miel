@@ -1,15 +1,15 @@
 'use client';
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
-import { BarChart3, Bell, BellOff, Boxes, ArrowLeftRight, CalendarClock, ChefHat, ChevronLeft, ClipboardList, FolderTree, History, LayoutDashboard, LayoutGrid, LogOut, Menu, PanelLeft, Settings as Cog, ShoppingBag, Tags, Truck, UserRound, Users, Wallet, WalletCards, WifiOff } from 'lucide-react';
+import { BarChart3, Bell, BellOff, Boxes, ArrowLeftRight, CalendarClock, ClipboardCheck, ChefHat, ChevronLeft, ClipboardList, FolderTree, History, LayoutDashboard, LayoutGrid, LogOut, Menu, PanelLeft, Settings as Cog, ShoppingBag, Tags, Truck, UserRound, Users, Wallet, WalletCards, WifiOff } from 'lucide-react';
 import { boot, fail, flushOutbox, setMuted, signOut, toast, useStore, dropPending, retryPending, loadProfile } from '@/lib/store';
 import { configured, rpc, sb, AppError } from '@/lib/supabase';
 import { go, usePath } from '@/lib/nav';
 import { dur, minutesSince, time, today, dayLong } from '@/lib/format';
 import { Btn, confirm, cx, form, FormHost, Loading, Modal, Toasts } from '@/ui/kit';
-import { Login, Setup, Logo } from './Auth'; import Switch from './Switch'; import Keyboard from '@/ui/Keyboard';
+import { Login, Setup, Logo } from './Auth'; import Switch from './Switch'; import Keyboard from '@/ui/Keyboard'; import TaskGate, { PushBar } from '@/ui/TaskGate';
 import { lockMinutes, setLocked } from '@/lib/device';
 import Floor from './Floor'; import TableScreen from './TableScreen'; import SelfSale from './SelfSale'; import Orders from './Orders';
-const Overview = lazy(() => import('./Overview')), Register = lazy(() => import('./Register')), Products = lazy(() => import('./Products')), Categories = lazy(() => import('./Categories')), Stock = lazy(() => import('./Stock')), Suppliers = lazy(() => import('./Suppliers')), Finance = lazy(() => import('./Finance')), Staff = lazy(() => import('./Staff')), Shifts = lazy(() => import('./Shifts')), Campaigns = lazy(() => import('./Campaigns')), Reports = lazy(() => import('./Reports')), Audit = lazy(() => import('./Audit')), SettingsPage = lazy(() => import('./Settings'));
+const Overview = lazy(() => import('./Overview')), Register = lazy(() => import('./Register')), Products = lazy(() => import('./Products')), Categories = lazy(() => import('./Categories')), Stock = lazy(() => import('./Stock')), Suppliers = lazy(() => import('./Suppliers')), Finance = lazy(() => import('./Finance')), Staff = lazy(() => import('./Staff')), Shifts = lazy(() => import('./Shifts')), Campaigns = lazy(() => import('./Campaigns')), Reports = lazy(() => import('./Reports')), Audit = lazy(() => import('./Audit')), Tasks = lazy(() => import('./Tasks')), SettingsPage = lazy(() => import('./Settings'));
 
 interface Entry { path: string; label: string; icon: ComponentType<{ size?: number; className?: string }>; perm: string[]; el: ComponentType }
 const NAV: Entry[] = [
@@ -25,6 +25,7 @@ const NAV: Entry[] = [
   { path: '/gelir-gider', label: 'Gelir ve Giderler', icon: WalletCards, perm: ['finance.view'], el: Finance },
   { path: '/personel', label: 'Personel', icon: Users, perm: ['staff.view'], el: Staff },
   { path: '/vardiyalar', label: 'Vardiyalar', icon: CalendarClock, perm: [], el: Shifts },
+  { path: '/gorevler', label: 'Görevler', icon: ClipboardCheck, perm: ['task.manage'], el: Tasks },
   { path: '/kampanyalar', label: 'Kampanyalar', icon: Tags, perm: ['campaign.manage'], el: Campaigns },
   { path: '/raporlar', label: 'Raporlar', icon: BarChart3, perm: ['report.view'], el: Reports },
   { path: '/islem-gecmisi', label: 'İşlem Geçmişi', icon: History, perm: ['audit.view'], el: Audit },
@@ -34,6 +35,7 @@ export default function App() {
   const st = useStore((s) => s.boot), err = useStore((s) => s.bootError), accent = useStore((s) => s.settings.accent); const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true); if (configured) boot().catch(fail);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'go' && typeof e.data.path === 'string') go(e.data.path); });
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((r) => { const urls = performance.getEntriesByType('resource').map((x) => x.name).filter((u) => u.startsWith(location.origin + '/_next/static')); r.active?.postMessage({ type: 'precache', urls }); }).catch(() => {});
   }, []);
   useEffect(() => { document.documentElement.style.setProperty('--gold', accent); }, [accent]);
@@ -65,7 +67,7 @@ function Main() {
       <button onClick={() => { setSlim(!slim); localStorage.setItem('miel-slim', slim ? '0' : '1'); }} aria-label={slim ? 'Menüyü genişlet' : 'Menüyü daralt'} className="flex h-11 items-center gap-3 px-5 text-mute hover:text-ink"><PanelLeft size={18} />{!slim && 'Daralt'}</button>
     </nav>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <TopBar title={cur?.label ?? ''} hideOnPhone={inTable} /><Banner />
+      <TopBar title={cur?.label ?? ''} hideOnPhone={inTable} /><Banner /><TaskGate /><PushBar />
       <main className="min-h-0 flex-1">{inTable && cur ? <TableScreen id={path.split('/')[2]} /> : <Suspense fallback={<div className="p-6"><Loading /></div>}><El key={cur?.path} /></Suspense>}</main>
     </div>
     {!inTable && <nav aria-label="Alt menü" className="flex shrink-0 border-t border-line bg-bg2 pb-[env(safe-area-inset-bottom)] md:hidden">{dock.map((n) => <button key={n.path} onClick={() => go(n.path)} aria-current={n === cur ? 'page' : undefined} className={cx('flex min-h-[58px] flex-1 flex-col items-center justify-center gap-0.5 text-[13px]', n === cur ? 'text-gold2' : 'text-mute')}><n.icon size={22} />{n.label.split(' ')[0]}</button>)}<button onClick={() => setMore(true)} className="flex min-h-[58px] flex-1 flex-col items-center justify-center gap-0.5 text-[13px] text-mute"><Menu size={22} />Menü</button></nav>}

@@ -19,5 +19,5 @@ export async function switchTo(employee: string, pin: string) {
   const old = (await sb.auth.getSession()).data.session?.access_token;
   const r = await sb.auth.verifyOtp({ token_hash: code, type: 'magiclink' }); if (r.error) throw new AppError(r.error.status === 429 ? 'Çok sık hesap değiştirildi. Bir dakika bekleyin.' : 'Oturum açılamadı. Yeniden deneyin.');
   if (old) sb.auth.admin.signOut(old, 'local').catch(() => {});
-  await del('profile').catch(() => {}); setState({ profile: null, register: null, boot: 'loading' }); setLocked(false); await boot();
+  await del('profile').catch(() => {}); setState({ profile: null, register: null, tasks: [], boot: 'loading' }); setLocked(false); await boot();
 }

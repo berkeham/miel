@@ -4,12 +4,15 @@ import { Search, X } from 'lucide-react';
 import { getState, useStore } from '@/lib/store';
 import { fold, num, tl, uuid } from '@/lib/format';
 import type { CartLine, OptionGroup, Product } from '@/lib/types';
+import { unitOff } from './ItemDiscount';
 import { Btn, cx, Modal, Stepper } from './kit';
 
 const groupsOf = (p: Product) => getState().optionGroups.filter((g) => g.active && p.groups.includes(g.id) && g.options.some((o) => o.active));
 export const lineTotal = (l: CartLine) => l.qty * Math.max(0, l.price + l.options.reduce((a, o) => a + o.price, 0));
+export const linePrice = (l: CartLine) => Math.max(0, l.price + l.options.reduce((a, o) => a + o.price, 0));
+export const lineDisc = (l: CartLine) => l.qty * unitOff(linePrice(l), l.disc);
 export const cartTotal = (c: CartLine[]) => c.reduce((a, l) => a + lineTotal(l), 0);
-const same = (a: CartLine, b: CartLine) => a.product_id === b.product_id && a.note === b.note && a.options.length === b.options.length && a.options.every((o) => b.options.some((x) => x.id === o.id));
+const same = (a: CartLine, b: CartLine) => !a.disc && !b.disc && a.product_id === b.product_id && a.note === b.note && a.options.length === b.options.length && a.options.every((o) => b.options.some((x) => x.id === o.id));
 export const addLine = (cart: CartLine[], l: CartLine) => { const i = cart.findIndex((x) => same(x, l)); return i < 0 ? [...cart, l] : cart.map((x, j) => (j === i ? { ...x, qty: Math.min(99, x.qty + l.qty) } : x)); };
 const newLine = (p: Product): CartLine => ({ key: uuid(), product_id: p.id, name: p.name, qty: 1, price: p.price, options: [], note: '' });
 
@@ -62,6 +65,6 @@ export function LineEditor({ line, onClose, onSave, onRemove, label = 'Kaydet' }
 export function CartList({ cart, setCart }: { cart: CartLine[]; setCart: (c: CartLine[]) => void }) {
   const [edit, setEdit] = useState<CartLine | null>(null); const put = (l: CartLine) => setCart(cart.map((x) => (x.key === l.key ? l : x)));
   return <><ul>{cart.map((l) => <li key={l.key} className="flex items-center gap-2 border-b border-[#2b2a28] py-2 last:border-0"><button className="min-w-0 flex-1 py-1 text-left" onClick={() => setEdit(l)}><span className="block truncate font-medium">{l.name}</span><span className="block truncate text-sm text-mute">{l.options.length || l.note ? [...l.options.map((o) => o.name), l.note].filter(Boolean).join(', ') : 'Seçenek veya not ekle'}</span></button>
-    <span className="num w-16 text-right">{num(lineTotal(l))}</span><Stepper value={l.qty} min={0} set={(n) => (n ? put({ ...l, qty: n }) : setCart(cart.filter((x) => x.key !== l.key)))} /></li>)}</ul>
+    {l.disc && <button className="min-h-10 px-1 text-sm text-ok underline" aria-label={`${l.name} indirimini kaldır`} onClick={() => put({ ...l, disc: undefined })}>−{num(lineDisc(l))} kaldır</button>}<span className="num w-16 text-right">{num(lineTotal(l) - lineDisc(l))}</span><Stepper value={l.qty} min={0} set={(n) => (n ? put({ ...l, qty: n }) : setCart(cart.filter((x) => x.key !== l.key)))} /></li>)}</ul>
     {edit && <LineEditor line={edit} onClose={() => setEdit(null)} onSave={(l) => { put(l); setEdit(null); }} onRemove={() => { setCart(cart.filter((x) => x.key !== edit.key)); setEdit(null); }} />}</>;
 }
